@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Universal Pressure — Broadcast Demo</title>
+  <style>
+    :root{
+      --pressure: 0; /* 0..1 */
+      --broadcast-speed: 1200ms;
+    }
+
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    .app{display:flex;gap:18px;padding:24px;align-items:flex-start}
+
+    .controls{width:360px;flex:0 0 360px}
+    .panel{background:linear-gradient(180deg,#0f172a,#071028);color:#dbeafe;padding:16px;border-radius:12px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    h1{margin:0 0 12px;font-size:18px}
+    label{display:block;margin:10px 0 6px;font-size:13px;opacity:0.9}
+    input[type=range]{width:100%}
+    button{margin-top:10px;padding:8px 12px;border-radius:8px;border:0;background:#60a5fa;color:#042b48;cursor:pointer}
+
+    /* visual field area */
+    .stage{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
+    .field{
+      position:relative;overflow:hidden;border-radius:10px;padding:12px;min-height:120px;background:linear-gradient(180deg,#0b1220,#071026);border:1px solid rgba(255,255,255,0.04);
+      box-shadow:0 6px 16px rgba(2,6,23,0.5) inset;
+    }
+    .field h3{margin:0 0 6px;font-size:14px;color:#e6f4ff}
+    .field p{margin:0;font-size:12px;color:#a7c7e8}
+
+    /* pressure overlay — uses the --pressure variable */
+    .field::before{
+      content:'';position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;
+      transform-origin:center;transform:scaleY(calc(var(--pressure) * 1.2));
+      background:radial-gradient(circle at 50% 0%, rgba(96,165,250,0.14), rgba(96,165,250,0.04) 30%, transparent 60%);
+      opacity:calc(var(--pressure));transition:transform var(--broadcast-speed) ease, opacity var(--broadcast-speed) ease;
+      mix-blend-mode:screen;
+    }
+
+    /* ripple pulse when broadcast triggers */
+    .field .pulse{position:absolute;left:50%;top:50%;width:40px;height:40px;border-radius:50%;transform:translate(-50%,-50%) scale(var(--pressure));opacity:calc(var(--pressure) - 0.1);pointer-events:none;transition:transform var(--broadcast-speed) ease,opacity var(--broadcast-speed) ease}
+
+    /* generated open-tag list */
+    textarea{width:100%;height:120px;margin-top:8px;border-radius:8px;padding:8px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:#dbeafe;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+    footer{margin-top:12px;font-size:12px;color:#8aa7d6}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="controls panel">
+      <h1>Universal Pressure — Controls</h1>
+
+      <label>Pressure (manual)</label>
+      <input id="manualPressure" type="range" min="0" max="100" value="0" />
+
+      <label>Broadcast speed (ms)</label>
+      <input id="speedRange" type="range" min="200" max="3000" value="1200" />
+
+      <button id="broadcastBtn">Broadcast Pressure →</button>
+      <button id="clearBtn" style="background:#ef4444;color:white;margin-left:6px">Release</button>
+
+      <label style="margin-top:12px">Fields to include (comma separated)</label>
+      <input id="fieldsInput" placeholder="main,sidebar,footer,widget-1" />
+
+      <label>Generate 'open tags' (deliberately missing > )</label>
+      <textarea id="openTags" readonly placeholder="Generated open tags appear here"></textarea>
+      <button id="genOpenTags">Generate Open Tags</button>
+
+      <footer>Drop this single file into a GitHub Pages repo. Edit field names in the input above or in the HTML.</footer>
+    </div>
+
+    <div class="stage">
+      <!-- default fields; you can add more div.field with class name data-name="..." -->
+      <div class="field" data-name="main"><h3>main</h3><p>Core field — responds strongly to pressure.</p><div class="pulse"></div></div>
+      <div class="field" data-name="sidebar"><h3>sidebar</h3><p>Side channels and support fields.</p><div class="pulse"></div></div>
+      <div class="field" data-name="widget-1"><h3>widget-1</h3><p>Smaller node for testing propagation.</p><div class="pulse"></div></div>
+      <div class="field" data-name="footer"><h3>footer</h3><p>Background field that still receives broadcasts.</p><div class="pulse"></div></div>
+    </div>
+  </div>
+
+  <script>
+    /* Small runtime that maps a "universal pressure" value to every .field element
+       and optionally filters which fields receive it by name. Also includes a tiny
+       generator which creates deliberately "open tags" (strings with missing '>')
+       so you can copy/paste them into other tools or into the repo as placeholders.
+    */
+
+    const manual = document.getElementById('manualPressure');
+    const broadcastBtn = document.getElementById('broadcastBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const speedRange = document.getElementById('speedRange');
+    const fieldsInput = document.getElementById('fieldsInput');
+    const genOpen = document.getElementById('genOpenTags');
+    const openTags = document.getElementById('openTags');
+
+    const stageFields = Array.from(document.querySelectorAll('.field'));
+
+    function setGlobalPressure(value, filterNames = null){
+      // value: 0..1
+      stageFields.forEach(el => {
+        const name = el.dataset.name || '';
+        // if filter provided, only set pressure on matching names
+        if (filterNames && filterNames.length && !filterNames.includes(name)) return;
+        el.style.setProperty('--pressure', value);
+        // small visual pulse scale
+        const pulse = el.querySelector('.pulse');
+        if(pulse) pulse.style.transform = `translate(-50%,-50%) scale(${0.6 + value})`;
+      });
+    }
+
+    manual.addEventListener('input', ()=>{
+      const v = manual.value/100;
+      setGlobalPressure(v);
+    });
+
+    speedRange.addEventListener('input', ()=>{
+      document.documentElement.style.setProperty('--broadcast-speed', speedRange.value + 'ms');
+    });
+
+    broadcastBtn.addEventListener('click', ()=>{
+      const raw = (manual.value/100) || 0.9; // fallback to high if manual is 0
+      const filterRaw = fieldsInput.value.trim();
+      const filters = filterRaw? filterRaw.split(',').map(s=>s.trim()):null;
+
+      // ramp pressure up and then normalize to the manual value
+      setGlobalPressure(0);
+      requestAnimationFrame(()=>{
+        setGlobalPressure(raw, filters);
+      });
+    });
+
+    clearBtn.addEventListener('click', ()=>{
+      manual.value = 0; setGlobalPressure(0);
+    });
+
+    genOpen.addEventListener('click', ()=>{
+      const names = (fieldsInput.value.trim() || Array.from(stageFields.map(f=>f.dataset.name))).filter(Boolean);
+      // create intentionally 'open' tags (missing the closing '>')
+      const out = names.map(n => `<div class="${n}" data-name="${n}"`).join('\n');
+      openTags.value = out;
+    });
+
+    // init
+    speedRange.dispatchEvent(new Event('input'));
+  </script>
+</body>
+</html>
